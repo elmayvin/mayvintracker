@@ -1,0 +1,658 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mayvin Tracker 0.8.7</title>
+<style>
+  /* Importação da fonte Roman New Times */
+  @font-face {
+    font-family: 'Roman New Times';
+    src: url('Roman_New_Times.otf') format('opentype');
+  }
+
+  :root {
+    --bg-color: #121212;
+    --block-bg-opacity: 0.85; /* Variável de opacidade */
+  }
+  
+  body, input, textarea, button, select {
+    font-family: 'Roman New Times', Arial, sans-serif;
+  }
+
+  body { margin: 0; background-color: var(--bg-color); color: #eee; height: 100vh; display: flex; transition: background 0.3s; position: relative; overflow: hidden; }
+  
+  /* Camada de Imagem de Fundo */
+  #bg-layer {
+    position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: -1;
+    background-size: cover; background-position: center; background-repeat: no-repeat;
+    transition: opacity 0.3s, background-image 0.3s;
+  }
+
+  /* Tela Inicial */
+  #home-screen {
+    position: absolute; top: 0; left: 0; width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center; gap: 40px;
+    z-index: 50; flex-wrap: wrap; padding: 20px; box-sizing: border-box;
+    backdrop-filter: blur(5px); transition: opacity 0.4s ease;
+  }
+  #home-screen.hidden { opacity: 0; pointer-events: none; }
+  
+  .home-btn {
+    width: 240px; height: 240px; background: rgba(20, 20, 20, 0.85);
+    border: 2px solid #4a7a8a; border-radius: 16px; 
+    box-shadow: 0 0 25px 0px #4a7a8a; color: #fff; font-size: 24px; 
+    font-weight: bold; cursor: pointer; transition: all 0.3s ease;
+    display: flex; flex-direction: column; align-items: center; 
+    justify-content: center; gap: 15px; text-shadow: 0 0 10px rgba(255,255,255,0.5);
+  }
+  .home-btn:hover {
+    transform: scale(1.05); background: rgba(40, 40, 40, 0.95);
+    box-shadow: 0 0 40px 5px #4a7a8a; border-color: #6ab0c7;
+  }
+
+  /* Layout Principal (App) */
+  #app-container {
+    display: flex; width: 100%; height: 100%; transition: opacity 0.4s ease;
+  }
+  #app-container.hidden { display: none !important; }
+
+  /* Sidebar */
+  #sidebar { width: 220px; background: rgba(27, 27, 27, 0.95); border-right: 1px solid #333; padding: 15px 10px; overflow-y: auto; display: flex; flex-direction: column; transition: 0.2s; z-index: 10; }
+  #sidebar.hidden { width: 0; padding: 0; border: none; overflow: hidden; }
+  .sidebar-title { background: transparent; border: none; color: white; font-size: 18px; font-weight: bold; width: 100%; margin-bottom: 15px; border-bottom: 1px dashed transparent; outline: none; }
+  body.editing .sidebar-title { border-bottom: 1px dashed #666; }
+  #pages { flex: 1; overflow-y: auto; margin-bottom: 15px; }
+  .page-btn { width: 100%; margin: 4px 0; text-align: left; background: transparent; border: 1px solid transparent; color: #ccc; padding: 8px; transition: 0.2s; }
+  .page-btn:hover { background: #2a2a2a; color: #fff; }
+  .page-btn.active { background: #333; border-radius: 6px; color: #fff; font-weight: bold; }
+  
+  .sidebar-footer { border-top: 1px solid #333; padding-top: 15px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; }
+  
+  /* Menu de Imagem de Fundo */
+  .bg-settings-menu { background: rgba(0, 0, 0, 0.5); padding: 10px; border-radius: 6px; border: 1px solid #333; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+  .bg-settings-menu label { font-size: 12px; color: #aaa; font-weight: bold; }
+  .bg-settings-menu input[type="file"] { font-size: 11px; width: 100%; }
+
+  /* Content */
+  #content { flex: 1; padding: 15px; overflow: auto; display: flex; flex-direction: column; z-index: 1; }
+  .top { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; align-items: center; }
+  .page-title { background: transparent; border: none; color: white; font-size: 26px; font-weight: bold; width: 100%; margin-bottom: 20px; outline: none; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); }
+  body.editing .page-title { border-bottom: 1px dashed #666; }
+  
+  /* Botões e Inputs */
+  button { background: #333; color: #fff; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; transition: 0.2s; font-size: 14px; }
+  button:hover { background: #444; }
+  .btn-danger { background: #5a2a2a; color: #fff; }
+  .btn-danger:hover { background: #7a3a3a; }
+  .btn-edit-mode { background: #2a4a5a; font-weight: bold; }
+  .btn-edit-mode.active { background: #4a7a8a; }
+  textarea, input[type="text"], input[type="number"], input[type="url"] { width: 100%; box-sizing: border-box; background: rgba(37, 37, 37, var(--block-bg-opacity)); color: white; border: 1px solid transparent; border-radius: 6px; padding: 8px; font-family: inherit; }
+  body.editing textarea, body.editing input[type="text"], body.editing input[type="number"], body.editing input[type="url"] { border: 1px solid #444; }
+  textarea { min-height: 40px; }
+  input:focus, textarea:focus { outline: none; border-color: #666; }
+  
+  /* Grid de Colunas */
+  .columns { display: flex; flex-wrap: wrap; gap: 15px; align-items: stretch; }
+  .column { 
+    flex: 0 0 auto; width: 340px; min-width: 280px; max-width: 100%;
+    border: 1px solid #3a3a3a; border-radius: 10px; padding: 10px; min-height: 150px; 
+    background: transparent; transition: background 0.3s, border-color 0.3s, box-shadow 0.3s; 
+    display: flex; flex-direction: column; gap: 10px;
+    resize: horizontal; overflow-y: auto; overflow-x: hidden; box-sizing: border-box;
+    backdrop-filter: blur(2px);
+  }
+  
+  /* Blocos */
+  .block { background: rgba(30, 30, 30, var(--block-bg-opacity)); border-left: 4px solid #444; border-radius: 6px; padding: 12px; position: relative; transition: box-shadow 0.3s, border-color 0.3s; }
+  .block-title-input { font-weight: bold; font-size: 18px; margin-bottom: 8px; background: transparent; border: none; padding: 0; color: #fff; width: 100%; min-width: 0; }
+  .block-title { font-size: 24px; font-weight: bold; color: #fff; border: none; background: transparent; text-align: center; width: 100%; }
+  .block-separator { border: 0; height: 2px; background: #444; margin: 10px 0; width: 100%; }
+  .toggle-btn { width: 100%; background: rgba(34, 34, 34, 0.8); border: 1px dashed #444; margin-bottom: 5px; color: #aaa; font-size: 12px; padding: 4px; }
+  .toggle-btn:hover { background: #333; color: #fff; }
+
+  /* Multicontadores Inline e Caixas */
+  .multi-counter-container { display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; width: 100%; }
+  .sub-counter { display: flex; flex-direction: column; flex: 1; min-width: 90px; max-width: 100%; overflow: hidden; padding: 8px; border-radius: 6px; border: 1px solid #333; transition: background 0.3s; background: rgba(26, 26, 26, var(--block-bg-opacity)); }
+  .counter-ui { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 16px; flex-wrap: wrap; }
+  .counter-ui button { padding: 4px 10px; font-size: 16px; border-radius: 4px; font-weight: bold; background: #333; }
+  .counter-ui button:hover { background: #555; }
+  .inline-fraction { width: 50px; text-align: center; background: transparent; border: none; color: #ffffff !important; font-size: 18px; outline: none; font-weight: bold; min-width: 0; }
+  body.editing .inline-fraction { border-bottom: 1px dashed #666; }
+  
+  .boxes-display { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 8px; width: 100%; }
+  .box { display: inline-block; width: 18px; height: 18px; border-radius: 4px; box-sizing: border-box; transition: 0.2s, box-shadow 0.2s; }
+  .clickable-box { cursor: pointer; }
+  .clickable-box:hover { opacity: 0.8; transform: scale(1.1); }
+
+  /* Atributos (DH e OP) */
+  .attr-grid-dh { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 5px; }
+  .attr-grid-op { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 5px; }
+  .attr-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(37, 37, 37, var(--block-bg-opacity)); padding: 8px 4px; border-radius: 6px; border: 2px solid #444; transition: border-color 0.2s, box-shadow 0.2s; min-height: 70px; box-sizing: border-box; }
+  .attr-val { width: 100%; text-align: center; font-size: 24px; font-weight: bold; background: transparent; border: none; color: #ffffff !important; outline: none; }
+  body.editing .attr-val { border-bottom: 1px dashed #666; }
+  .attr-name { width: 90%; text-align: center; font-size: 12px; background: transparent; border: none; color: #bbb; outline: none; margin-top: 4px; text-transform: uppercase; font-weight: bold; }
+  body.editing .attr-name { border-bottom: 1px dashed #666; }
+  
+  /* Perícias OP */
+  .skills-table { display: grid; grid-template-columns: 3fr 1fr 1.2fr 1.2fr 1fr; gap: 4px; margin-top: 10px; text-align: center; font-size: 14px; align-items: center; }
+  body.editing .skills-table { grid-template-columns: 3fr 1fr 1.2fr 1.2fr 1fr 50px; }
+  .skill-header { font-weight: bold; font-size: 11px; color: #aaa; padding-bottom: 4px; border-bottom: 1px solid #444; }
+  .skill-name { text-align: left; font-weight: bold; font-size: 14px; margin-left: 4px; }
+  .skill-input { width: 100%; box-sizing: border-box; text-align: center; background: rgba(26, 26, 26, var(--block-bg-opacity)); color: white; border: 1px solid #333; border-radius: 4px; padding: 4px; font-size: 13px; transition: 0.2s; }
+  body.editing .skill-input { border-style: dashed; }
+  .skill-total { font-weight: bold; font-size: 15px; }
+
+  /* Armas e Armaduras DH */
+  .dh-weapon-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-bottom: 8px; flex-wrap: wrap; }
+  .dh-weapon-header input { flex: 1 1 120px; font-weight: bold; font-size: 18px; background: transparent; border: none; color: #fff; padding: 0; min-width: 0; }
+  .dh-tags-container { display: flex; gap: 5px; flex-wrap: wrap; }
+  .dh-weapon-tags { font-size: 11px; color: #ccc; background: #2a2a2a; padding: 4px 8px; border-radius: 4px; border: 1px solid #444; text-transform: uppercase; font-weight: bold; white-space: nowrap; }
+  .dh-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px; margin-bottom: 8px; }
+  .dh-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+
+  /* Esconder/Mostrar em Modo Edição */
+  .edit-only { display: none !important; }
+  body.editing .edit-only { display: flex !important; }
+  
+  /* Ferramentas de Edição Internas */
+  .col-edit-header { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 10px; background: rgba(34, 34, 34, 0.9); padding: 8px; border-radius: 6px; align-items: center; font-size: 12px; }
+  .col-edit-header select { background: #333; color: #fff; border: none; border-radius: 4px; padding: 6px; font-size: 12px; }
+  .block-edit-tools { display: flex; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #444; align-items: center; flex-wrap: wrap; }
+  .add-block-bar { display: flex; gap: 5px; flex-wrap: wrap; margin-top: auto; padding-top: 10px; justify-content: center; }
+  .add-block-bar button { font-size: 11px; padding: 6px; background: #2a2a2a; border: 1px solid #333; }
+  .add-block-bar button:hover { background: #444; border-color: #555; }
+  .color-picker { width: 28px; height: 28px; padding: 0; border: none; border-radius: 4px; cursor: pointer; background: transparent; }
+  
+  .sub-bg-tools { display: flex; align-items: center; gap: 6px; background: #222; padding: 4px; border-radius: 4px; font-size: 11px; margin-top: 4px; width: 100%; box-sizing: border-box; }
+</style>
+</head>
+<body>
+
+<div id="bg-layer"></div>
+
+<div id="home-screen">
+  <button class="home-btn" onclick="enterApp()">
+    Escudo do Mestre
+  </button>
+  <button class="home-btn" onclick="alert('Função de Arena em Breve!')">
+    Arena
+  </button>
+  <button class="home-btn" onclick="alert('Função de Stream em Breve!')">
+    Stream
+  </button>
+</div>
+
+<div id="app-container" class="hidden">
+  <div id="sidebar">
+    <input type="text" id="sidebar-title" class="sidebar-title" oninput="updateSidebarTitle(this.value)">
+    <div id="pages"></div>
+    
+    <div class="sidebar-footer">
+      <button class="edit-only btn-danger" onclick="deleteCurrentPage()">Excluir Página Atual</button>
+      <button onclick="newPage()">+ Nova Página</button>
+      <div style="display: flex; gap: 5px;">
+        <button onclick="exportPage()" style="flex: 1; font-size: 11px;">Exportar</button>
+        <button onclick="importPage()" style="flex: 1; font-size: 11px;">Importar</button>
+      </div>
+    </div>
+
+    <div class="bg-settings-menu edit-only">
+      <label>Opacidade Blocos</label>
+      <input type="range" id="block-opacity" min="0" max="1" step="0.05" oninput="updateBlockOpacity(this.value)">
+      
+      <label>Fundo Global</label>
+      <div style="display:flex; align-items:center; gap:5px;">
+        <input type="color" id="global-bg-picker" class="color-picker" style="flex:1; height:30px;" onchange="updateGlobalBg(this.value)">
+        <label style="font-size:11px; cursor:pointer;"><input type="checkbox" id="global-bg-transp" onchange="updateGlobalBgTransp(this.checked)"> Tr.</label>
+      </div>
+      
+      <label style="margin-top:5px;">Imagem de Fundo</label>
+      <input type="file" id="bg-file" accept="image/*" onchange="uploadBg(this)">
+      <input type="url" id="bg-url" placeholder="URL da Imagem" onchange="updateBgUrl(this.value)">
+      
+      <label>Opacidade Fundo</label>
+      <input type="range" id="bg-opacity" min="0" max="1" step="0.05" oninput="updateBgOpacity(this.value)">
+      
+      <button class="btn-danger" style="font-size:11px; padding:4px;" onclick="clearBg()">Remover Imagem</button>
+    </div>
+  </div>
+
+  <div id="content">
+    <div class="top">
+      <button onclick="toggleSidebar()">☰ Páginas</button>
+      <button id="btn-edit" class="btn-edit-mode" onclick="toggleEditMode()">✏ Modo Edição: OFF</button>
+      <button class="edit-only" style="background:#2a4a5a;" onclick="addColumn()">+ Adicionar Coluna</button>
+    </div>
+    
+    <input type="text" id="page-title" class="page-title" placeholder="Nome da Página">
+    <div id="page-content"></div>
+  </div>
+</div>
+
+<script>
+const opSkillsList = [
+  "Acrobacias", "Adestramento", "Artes", "Atletismo", "Atualidades", "Ciências", "Crime", 
+  "Diplomacia", "Enganação", "Fortitude", "Furtividade", "Iniciativa", "Intimidação", "Intuição", 
+  "Investigação", "Luta", "Medicina", "Ocultismo", "Percepção", "Pilotagem", "Pontaria", 
+  "Profissão", "Reflexos", "Religião", "Sobrevivência", "Tática", "Tecnologia", "Vontade"
+];
+
+const defaultData = {
+  sidebarTitle: "Campanha Daggerheart / Symbaroum",
+  globalBg: "#121212",
+  globalBgTransp: false,
+  bgImage: "",
+  bgOpacity: 0.2,
+  blockBgOpacity: 0.85,
+  current: 0,
+  pages: [
+    {
+      name: "Sessão 1",
+      columns: [
+        {
+          bg: "#000000", bgTransparent: true, border: "#3a3a3a", bdTransparent: false, width: "340px",
+          blocks: [
+            { type: "title", content: "Status do Grupo", color: "#666666", colorTransparent: false },
+            { type: "counter", color: "#444444", colorTransparent: false, counters: [{ title: "Medo", current: 2, max: 5, color: "#8b0000", colorTransparent: false, bgColor: "#1a1a1a", bgTransparent: false }] },
+            { type: "separator", color: "#444444", colorTransparent: false },
+            { type: "note", title: "Anotações da Sessão", content: "A jornada começa...", color: "#444444", colorTransparent: false, collapsed: false }
+          ]
+        }
+      ]
+    }
+  ]
+};
+
+let data = JSON.parse(localStorage.getItem("trackerV6")) || defaultData;
+let editMode = false;
+
+function save() {
+  try {
+    localStorage.setItem("trackerV6", JSON.stringify(data));
+  } catch (e) {
+    if (e.name === 'QuotaExceededError') {
+      alert("Erro: Espaço insuficiente no navegador.");
+      data.bgImage = "";
+      localStorage.setItem("trackerV6", JSON.stringify(data));
+      renderGlobals();
+    }
+  }
+}
+
+function enterApp() {
+  document.getElementById("home-screen").classList.add("hidden");
+  setTimeout(() => {
+    document.getElementById("app-container").classList.remove("hidden");
+    render();
+  }, 300);
+}
+
+function toggleSidebar() { document.getElementById("sidebar").classList.toggle("hidden"); }
+
+function toggleEditMode() {
+  editMode = !editMode;
+  const btn = document.getElementById("btn-edit");
+  if (editMode) {
+    document.body.classList.add("editing");
+    btn.textContent = "✏ Modo Edição: ON";
+    btn.classList.add("active");
+  } else {
+    document.body.classList.remove("editing");
+    btn.textContent = "✏ Modo Edição: OFF";
+    btn.classList.remove("active");
+  }
+  render();
+}
+
+function updateSidebarTitle(val) { data.sidebarTitle = val; save(); }
+
+function updateBlockOpacity(val) {
+  data.blockBgOpacity = val;
+  save(); renderGlobals();
+}
+
+function updateGlobalBg(val) { 
+  data.globalBg = val; 
+  data.globalBgTransp = false;
+  save(); renderGlobals();
+}
+function updateGlobalBgTransp(checked) {
+  data.globalBgTransp = checked; save(); renderGlobals();
+}
+
+function uploadBg(input) {
+  if (input.files && input.files[0]) {
+    let reader = new FileReader();
+    reader.onload = e => { data.bgImage = e.target.result; save(); renderGlobals(); };
+    reader.readAsDataURL(input.files[0]);
+  }
+}
+function updateBgUrl(val) { data.bgImage = val; save(); renderGlobals(); }
+function updateBgOpacity(val) { data.bgOpacity = val; save(); renderGlobals(); }
+function clearBg() { data.bgImage = ""; document.getElementById("bg-file").value = ""; save(); renderGlobals(); }
+
+function renderGlobals() {
+  document.getElementById("sidebar-title").value = data.sidebarTitle || "Campanha";
+  document.documentElement.style.setProperty('--bg-color', data.globalBgTransp ? "transparent" : (data.globalBg || "#121212"));
+  document.documentElement.style.setProperty('--block-bg-opacity', data.blockBgOpacity !== undefined ? data.blockBgOpacity : 0.85);
+  
+  document.getElementById("global-bg-picker").value = data.globalBg || "#121212";
+  document.getElementById("global-bg-transp").checked = data.globalBgTransp === true;
+  document.getElementById("block-opacity").value = data.blockBgOpacity !== undefined ? data.blockBgOpacity : 0.85;
+  
+  let bgLayer = document.getElementById("bg-layer");
+  bgLayer.style.backgroundImage = data.bgImage ? `url(${data.bgImage})` : 'none';
+  bgLayer.style.opacity = data.bgOpacity !== undefined ? data.bgOpacity : 0.2;
+  
+  document.getElementById("bg-url").value = (data.bgImage && data.bgImage.startsWith("http")) ? data.bgImage : "";
+  document.getElementById("bg-opacity").value = data.bgOpacity !== undefined ? data.bgOpacity : 0.2;
+}
+
+function exportPage() {
+  const pageToExport = data.pages[data.current];
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(pageToExport));
+  const downloadAnchorNode = document.createElement('a');
+  downloadAnchorNode.setAttribute("href", dataStr);
+  downloadAnchorNode.setAttribute("download", pageToExport.name + ".json");
+  document.body.appendChild(downloadAnchorNode);
+  downloadAnchorNode.click();
+  downloadAnchorNode.remove();
+}
+
+function importPage() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json';
+  input.onchange = e => {
+    const file = e.target.files[0];
+    const reader = new FileReader();
+    reader.readAsText(file, 'UTF-8');
+    reader.onload = readerEvent => {
+      try {
+        const content = JSON.parse(readerEvent.target.result);
+        data.pages.push(content);
+        data.current = data.pages.length - 1;
+        save(); render();
+      } catch (err) {
+        alert("Erro ao importar: Arquivo inválido.");
+      }
+    }
+  }
+  input.click();
+}
+
+function deleteCurrentPage() {
+  if (data.pages.length === 1) { alert("Você não pode excluir a última página restante."); return; }
+  if (confirm(`Excluir a página "${data.pages[data.current].name}"?`)) {
+    data.pages.splice(data.current, 1);
+    data.current = Math.max(0, data.current - 1);
+    save(); render();
+  }
+}
+
+function newPage() {
+  let n = prompt("Nome da nova página:");
+  if (!n) return;
+  data.pages.push({ name: n, columns: [{ bg: "#000000", bgTransparent: true, border: "#3a3a3a", bdTransparent: false, width: "340px", blocks: [] }] });
+  data.current = data.pages.length - 1;
+  save(); render();
+}
+
+function addColumn() {
+  data.pages[data.current].columns.push({ bg: "#000000", bgTransparent: true, border: "#3a3a3a", bdTransparent: false, width: "340px", blocks: [] });
+  save(); render();
+}
+
+function renderSidebar() {
+  let p = document.getElementById("pages"); p.innerHTML = "";
+  data.pages.forEach((pg, i) => {
+    let b = document.createElement("button");
+    b.className = "page-btn" + (i === data.current ? " active" : "");
+    b.textContent = pg.name;
+    b.onclick = () => { data.current = i; save(); render(); };
+    p.appendChild(b);
+  });
+}
+
+function saveColumnWidths() {
+  let colEls = document.querySelectorAll(".column");
+  colEls.forEach(c => {
+    let cidx = parseInt(c.dataset.cidx);
+    if (!isNaN(cidx) && data.pages[data.current] && data.pages[data.current].columns[cidx]) {
+      if (c.style.width) data.pages[data.current].columns[cidx].width = c.style.width;
+    }
+  });
+  save();
+}
+
+function fixColLegacyData(col) {
+  if (col.bg === "transparent") { col.bg = "#000000"; col.bgTransparent = true; }
+  if (col.border === "transparent") { col.border = "#3a3a3a"; col.bdTransparent = true; }
+}
+
+function render() {
+  saveColumnWidths(); 
+  renderGlobals();
+  renderSidebar();
+  
+  if (!data.pages[data.current]) data.current = 0;
+  let page = data.pages[data.current];
+  
+  let titleInput = document.getElementById("page-title");
+  titleInput.value = page.name;
+  titleInput.oninput = e => { page.name = e.target.value; save(); renderSidebar(); };
+
+  let area = document.getElementById("page-content"); area.innerHTML = "";
+  let cols = document.createElement("div"); cols.className = "columns";
+
+  page.columns.forEach((col, cidx) => {
+    fixColLegacyData(col);
+    let c = document.createElement("div");
+    c.className = "column"; c.dataset.cidx = cidx;
+    
+    let isBgTransp = col.bgTransparent !== false;
+    let isBdTransp = col.bdTransparent === true;
+    let cBgVal = isBgTransp ? "transparent" : (col.bg || "#000000");
+    let cBdVal = isBdTransp ? "transparent" : (col.border || "#3a3a3a");
+
+    c.style.backgroundColor = cBgVal;
+    c.style.borderColor = cBdVal;
+    c.style.boxShadow = cBdVal === "transparent" ? "none" : `0 0 16px 1px ${cBdVal}`;
+    if (col.width) c.style.width = col.width;
+
+    let colHeader = document.createElement("div"); colHeader.className = "edit-only col-edit-header";
+    colHeader.innerHTML = `<span style="color:#aaa;">Col ${cidx + 1}</span>`;
+    
+    let labelBg = document.createElement("span"); labelBg.textContent = "Fundo:"; labelBg.style.marginLeft="auto";
+    let bgPicker = document.createElement("input"); bgPicker.type = "color"; bgPicker.className = "color-picker"; bgPicker.value = col.bg || "#000000";
+    let bgChk = document.createElement("input"); bgChk.type = "checkbox"; bgChk.checked = isBgTransp; bgChk.title="Fundo Transparente"; bgChk.style.margin="0 4px";
+    
+    bgPicker.oninput = e => { col.bg = e.target.value; if(!bgChk.checked) { c.style.backgroundColor = col.bg; } save(); };
+    bgChk.onchange = e => { col.bgTransparent = e.target.checked; c.style.backgroundColor = col.bgTransparent ? "transparent" : (col.bg || "#000000"); save(); };
+
+    let labelBd = document.createElement("span"); labelBd.textContent = "Borda:";
+    let bdPicker = document.createElement("input"); bdPicker.type = "color"; bdPicker.className = "color-picker"; bdPicker.value = col.border || "#3a3a3a";
+    let bdChk = document.createElement("input"); bdChk.type = "checkbox"; bdChk.checked = isBdTransp; bdChk.title="Borda Transparente"; bdChk.style.margin="0 4px";
+    
+    bdPicker.oninput = e => { col.border = e.target.value; if(!bdChk.checked) { c.style.borderColor = col.border; c.style.boxShadow = `0 0 16px 1px ${col.border}`; } save(); };
+    bdChk.onchange = e => { col.bdTransparent = e.target.checked; let v = col.bdTransparent ? "transparent" : (col.border||"#3a3a3a"); c.style.borderColor = v; c.style.boxShadow = v==="transparent"?"none":`0 0 16px 1px ${v}`; save(); };
+
+    let cpColBtn = document.createElement("button"); cpColBtn.textContent = "Copiar"; cpColBtn.style.padding = "4px 8px";
+    cpColBtn.onclick = () => { let clone = JSON.parse(JSON.stringify(col)); page.columns.splice(cidx + 1, 0, clone); save(); render(); };
+
+    let mvPageSel = document.createElement("select");
+    let optDef = document.createElement("option"); optDef.textContent = "Mover Pág"; optDef.disabled = true; optDef.selected = true; mvPageSel.appendChild(optDef);
+    data.pages.forEach((pge, pidx) => { if (pidx !== data.current) { let o = document.createElement("option"); o.value = pidx; o.textContent = pge.name; mvPageSel.appendChild(o); } });
+    mvPageSel.onchange = e => { let targetIdx = parseInt(e.target.value); data.pages[targetIdx].columns.push(col); page.columns.splice(cidx, 1); save(); render(); };
+
+    let delColBtn = document.createElement("button"); delColBtn.className = "btn-danger"; delColBtn.textContent = "Excluir"; delColBtn.style.padding = "4px 8px";
+    delColBtn.onclick = () => { if(confirm("Excluir esta coluna inteira?")){ page.columns.splice(cidx, 1); save(); render(); } };
+
+    colHeader.append(labelBg, bgPicker, bgChk, labelBd, bdPicker, bdChk, cpColBtn, mvPageSel, delColBtn);
+    c.appendChild(colHeader);
+
+    col.blocks.forEach((block, bidx) => {
+      let div = document.createElement("div"); div.className = "block";
+      
+      let actualBColor = block.colorTransparent ? "transparent" : (block.color || "#444444");
+      let actualInnerBColor = block.innerColorTransparent ? "transparent" : (block.innerColor || actualBColor);
+
+      div.style.borderLeftColor = actualBColor;
+      div.style.boxShadow = actualBColor === "transparent" ? "none" : `-4px 0 16px 0px ${actualBColor}`;
+
+      if (block.type === "note") {
+        let t = document.createElement("input"); t.className = "block-title-input"; t.placeholder = "Título da Anotação"; t.value = block.title || "";
+        t.oninput = e => { block.title = e.target.value; save(); }; div.appendChild(t);
+        let isCollapsed = block.collapsed === true;
+        let toggleBtn = document.createElement("button"); toggleBtn.className = "toggle-btn"; toggleBtn.textContent = isCollapsed ? "▼ Mostrar Anotações" : "▲ Ocultar Anotações";
+        let wrap = document.createElement("div"); wrap.style.display = isCollapsed ? "none" : "block";
+        toggleBtn.onclick = () => { block.collapsed = !block.collapsed; save(); render(); }; div.appendChild(toggleBtn);
+        let ta = document.createElement("textarea"); ta.placeholder = "Escreva aqui..."; ta.value = block.content || "";
+        ta.oninput = e => { block.content = e.target.value; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; save(); };
+        setTimeout(() => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }, 0);
+        wrap.appendChild(ta); div.appendChild(wrap);
+      }
+      else if (block.type === "counter") {
+        if (!block.counters) block.counters = [{ title: block.title || "", current: block.current || 0, max: block.max || 0, color: block.color || "#444444", colorTransparent: block.colorTransparent }];
+        let container = document.createElement("div"); container.className = "multi-counter-container";
+        block.counters.forEach((sub, sidx) => {
+            let subDiv = document.createElement("div"); subDiv.className = "sub-counter";
+            let headerRow = document.createElement("div"); headerRow.style.display = "flex"; headerRow.style.width = "100%"; headerRow.style.gap = "5px"; headerRow.style.marginBottom = "8px"; headerRow.style.flexWrap = "wrap";
+            let t = document.createElement("input"); t.className = "block-title-input"; t.style.flex = "1 1 auto"; t.style.textAlign = "center"; t.style.marginBottom = "0";
+            t.placeholder = "Nome"; t.value = sub.title || "";
+            t.oninput = e => { sub.title = e.target.value; save(); };
+            headerRow.append(t);
+            let row = document.createElement("div"); row.className = "counter-ui";
+            let minus = document.createElement("button"); minus.textContent = "-"; minus.onclick = () => { if(sub.current > 0) { sub.current--; save(); render(); } };
+            let frac = document.createElement("input"); frac.className = "inline-fraction"; frac.value = `${sub.current}/${sub.max}`;
+            frac.onchange = e => { let parts = e.target.value.split("/"); sub.current = parseInt(parts[0]) || 0; sub.max = parseInt(parts[1]) || (sub.current > 0 ? sub.current : 0); save(); render(); };
+            let plus = document.createElement("button"); plus.textContent = "+"; plus.onclick = () => { sub.current++; save(); render(); };
+            let boxes = document.createElement("div"); boxes.className = "boxes-display";
+            let cur = sub.current; let mx = sub.max; let totalBoxes = Math.max(cur, mx); 
+            let activeColor = sub.colorTransparent ? "transparent" : (sub.color || "#444444");
+            for (let i = 0; i < totalBoxes; i++) {
+              let box = document.createElement("div"); box.className = "box clickable-box"; 
+              box.style.border = `2px solid ${activeColor}`;
+              if (i < cur) { box.style.backgroundColor = activeColor; }
+              box.onclick = () => { sub.current = (cur === i + 1) ? i : i + 1; save(); render(); };
+              boxes.appendChild(box);
+            }
+            row.append(minus, frac, plus);
+            subDiv.append(headerRow, row, boxes);
+            container.appendChild(subDiv);
+        });
+        div.appendChild(container);
+      }
+      else if (block.type === "daggerheart_attrs" || block.type === "op_attrs") {
+        let t = document.createElement("input"); t.className = "block-title-input"; t.placeholder = "Título"; t.value = block.title || "";
+        t.oninput = e => { block.title = e.target.value; save(); };
+        let grid = document.createElement("div"); grid.className = block.type === "daggerheart_attrs" ? "attr-grid-dh" : "attr-grid-op";
+        block.attrs.forEach((attr) => {
+          let cell = document.createElement("div"); cell.className = "attr-cell"; cell.style.borderColor = actualInnerBColor;
+          let valIn = document.createElement("input"); valIn.type = "text"; valIn.className = "attr-val"; valIn.maxLength = 2; valIn.value = attr.val || "0";
+          valIn.oninput = e => { attr.val = e.target.value; save(); };
+          let nameIn = document.createElement("input"); nameIn.type = "text"; nameIn.className = "attr-name"; nameIn.value = attr.name || "";
+          nameIn.oninput = e => { attr.name = e.target.value; save(); };
+          cell.append(valIn, nameIn); grid.appendChild(cell);
+        });
+        div.append(t, grid);
+      }
+      else if (block.type === "op_skills") {
+        let t = document.createElement("input"); t.className = "block-title-input"; t.placeholder = "Título"; t.value = block.title || "Perícias OP";
+        t.oninput = e => { block.title = e.target.value; save(); }; div.appendChild(t);
+        let isCollapsed = block.collapsed !== false; 
+        let toggleBtn = document.createElement("button"); toggleBtn.className = "toggle-btn"; toggleBtn.textContent = isCollapsed ? "▼ Mostrar Perícias" : "▲ Ocultar Perícias";
+        let wrap = document.createElement("div"); wrap.style.display = isCollapsed ? "none" : "block";
+        toggleBtn.onclick = () => { block.collapsed = !block.collapsed; save(); render(); }; div.appendChild(toggleBtn);
+        let table = document.createElement("div"); table.className = "skills-table";
+        ["NOME", "DADOS", "TREINO", "OUTROS", "TOTAL"].forEach(h => { let s = document.createElement("div"); s.className = "skill-header"; s.textContent = h; table.appendChild(s); });
+        block.skills.forEach(sk => {
+            let name = document.createElement("div"); name.className = "skill-name"; name.textContent = sk.name;
+            let dados = document.createElement("input"); dados.className = "skill-input"; dados.value = sk.dados || ""; dados.oninput = e => { sk.dados = e.target.value; save(); };
+            let treino = document.createElement("input"); treino.className = "skill-input"; treino.value = sk.treino || "";
+            let outros = document.createElement("input"); outros.className = "skill-input"; outros.value = sk.outros || "";
+            let total = document.createElement("div"); total.className = "skill-total";
+            const calc = () => { total.textContent = (parseInt(treino.value) || 0) + (parseInt(outros.value) || 0); }; calc();
+            treino.oninput = e => { sk.treino = e.target.value; calc(); save(); };
+            outros.oninput = e => { sk.outros = e.target.value; calc(); save(); };
+            table.append(name, dados, treino, outros, total);
+        });
+        wrap.appendChild(table); div.appendChild(wrap);
+      }
+      else if (block.type === "dh_weapons") {
+        let head = document.createElement("div"); head.className = "dh-weapon-header";
+        let t = document.createElement("input"); t.value = block.name || ""; t.placeholder = "NOME DA ARMA"; t.oninput = e => { block.name = e.target.value; save(); };
+        let tagsContainer = document.createElement("div"); tagsContainer.className = "dh-tags-container";
+        let typeUI = document.createElement("span"); typeUI.className = "dh-weapon-tags"; typeUI.textContent = block.wType || "Principal";
+        let gripUI = document.createElement("span"); gripUI.className = "dh-weapon-tags"; gripUI.textContent = block.grip || "Uma mão";
+        tagsContainer.append(typeUI, gripUI); head.append(t, tagsContainer); div.appendChild(head);
+        let isCollapsed = block.collapsed === true;
+        let toggleBtn = document.createElement("button"); toggleBtn.className = "toggle-btn"; toggleBtn.textContent = isCollapsed ? "▼ Mostrar Detalhes" : "▲ Ocultar Detalhes";
+        let wrap = document.createElement("div"); wrap.style.display = isCollapsed ? "none" : "block";
+        toggleBtn.onclick = () => { block.collapsed = !block.collapsed; save(); render(); }; div.appendChild(toggleBtn);
+        let r1 = document.createElement("div"); r1.className = "dh-grid-3";
+        let attrIn = document.createElement("input"); attrIn.placeholder = "Atributo"; attrIn.value = block.attr || ""; attrIn.className = "skill-input"; attrIn.style.borderColor = actualInnerBColor; attrIn.oninput = e => { block.attr = e.target.value; save(); };
+        let dmgIn = document.createElement("input"); dmgIn.placeholder = "Dano"; dmgIn.value = block.damage || ""; dmgIn.className = "skill-input"; dmgIn.style.borderColor = actualInnerBColor; dmgIn.oninput = e => { block.damage = e.target.value; save(); };
+        let rangeUI = document.createElement("div"); rangeUI.className = "skill-input"; rangeUI.textContent = block.range || "Corpo a corpo"; rangeUI.style.borderColor = actualInnerBColor;
+        r1.append(attrIn, dmgIn, rangeUI);
+        let ta = document.createElement("textarea"); ta.placeholder = "Anotações..."; ta.value = block.notes || ""; ta.className = "skill-input"; ta.style.borderColor = actualInnerBColor;
+        ta.oninput = e => { block.notes = e.target.value; save(); };
+        wrap.append(r1, ta); div.appendChild(wrap);
+      }
+      else if (block.type === "dh_armor") {
+        let t = document.createElement("input"); t.className = "block-title-input"; t.value = block.name || ""; t.placeholder = "NOME DA ARMADURA"; t.oninput = e => { block.name = e.target.value; save(); }; div.appendChild(t);
+        let r1 = document.createElement("div"); r1.className = "dh-grid-2";
+        let cell1 = document.createElement("div"); cell1.className = "attr-cell"; cell1.style.borderColor = actualInnerBColor;
+        let limIn = document.createElement("input"); limIn.className = "attr-val"; limIn.value = block.thresholds || ""; limIn.oninput = e => { block.thresholds = e.target.value; save(); };
+        let limLbl = document.createElement("div"); limLbl.className = "attr-name"; limLbl.textContent = "LIMIARES BASE"; cell1.append(limIn, limLbl);
+        let cell2 = document.createElement("div"); cell2.className = "attr-cell"; cell2.style.borderColor = actualInnerBColor;
+        let armIn = document.createElement("input"); armIn.className = "attr-val"; armIn.type = "number"; armIn.value = block.baseArmor || 0; armIn.oninput = e => { block.baseArmor = parseInt(e.target.value) || 0; save(); render(); };
+        let armLbl = document.createElement("div"); armLbl.className = "attr-name"; armLbl.textContent = "ARMADURA BASE"; cell2.append(armIn, armLbl); r1.append(cell1, cell2);
+        let ta = document.createElement("textarea"); ta.placeholder = "Anotações..."; ta.value = block.notes || ""; ta.className = "skill-input"; ta.style.borderColor = actualInnerBColor;
+        ta.oninput = e => { block.notes = e.target.value; save(); };
+        let r2 = document.createElement("div"); r2.className = "dh-grid-2";
+        let cellEv = document.createElement("div"); cellEv.className = "attr-cell"; cellEv.style.borderColor = actualInnerBColor;
+        let evIn = document.createElement("input"); evIn.className = "attr-val"; evIn.value = block.evasion || ""; evIn.oninput = e => { block.evasion = e.target.value; save(); };
+        let evLbl = document.createElement("div"); evLbl.className = "attr-name"; evLbl.textContent = "EVASÃO"; cellEv.append(evIn, evLbl);
+        let cellArm = document.createElement("div"); cellArm.className = "attr-cell"; cellArm.style.borderColor = actualInnerBColor;
+        let armBoxes = document.createElement("div"); armBoxes.className = "boxes-display";
+        for(let i=0; i<(block.baseArmor || 0); i++) {
+          let box = document.createElement("div"); box.className = "box clickable-box"; box.style.border = `2px solid ${actualInnerBColor}`;
+          if (i < (block.armorCurrent || 0)) { box.style.backgroundColor = actualInnerBColor; }
+          box.onclick = () => { block.armorCurrent = (block.armorCurrent === i + 1) ? i : i + 1; save(); render(); }; armBoxes.appendChild(box);
+        }
+        let armLbl2 = document.createElement("div"); armLbl2.className = "attr-name"; armLbl2.textContent = "ARMADURA"; cellArm.append(armBoxes, armLbl2);
+        r2.append(cellEv, cellArm); div.append(r1, ta, r2);
+      }
+      else if (block.type === "separator") {
+        div.style.borderLeft = "none"; div.style.padding = "5px"; div.style.background = "transparent";
+        let hr = document.createElement("hr"); hr.className = "block-separator"; hr.style.background = actualBColor; div.appendChild(hr);
+      }
+      else if (block.type === "title") {
+        div.style.borderLeft = "none"; div.style.background = "transparent";
+        let t = document.createElement("input"); t.className = "block-title"; t.placeholder = "TÍTULO"; t.value = block.content || ""; t.style.color = actualBColor;
+        t.oninput = e => { block.content = e.target.value; save(); }; div.appendChild(t);
+      }
+
+      let tools = document.createElement("div"); tools.className = "edit-only block-edit-tools";
+      let bDel = document.createElement("button"); bDel.className = "btn-danger"; bDel.textContent = "Excluir Bloco"; bDel.style.marginLeft = "auto";
+      bDel.onclick = () => { page.columns[cidx].blocks.splice(bidx, 1); save(); render(); }; tools.append(bDel); div.appendChild(tools); c.appendChild(div);
+    });
+
+    let addBar = document.createElement("div"); addBar.className = "edit-only add-block-bar";
+    let btnNote = document.createElement("button"); btnNote.textContent = "+ Anotação"; btnNote.onclick = () => { col.blocks.push({ type: "note", title: "", content: "", color: "#444444", colorTransparent: false, collapsed: false }); save(); render(); };
+    let btnCount = document.createElement("button"); btnCount.textContent = "+ Contador"; btnCount.onclick = () => { col.blocks.push({ type: "counter", color: "#444444", colorTransparent: false, counters: [{ title: "", current: 0, max: 0, color: "#444444", colorTransparent: false, bgColor: "#1a1a1a", bgTransparent: false }] }); save(); render(); };
+    let btnDH = document.createElement("button"); btnDH.textContent = "+ Atributos DH"; btnDH.onclick = () => { col.blocks.push({ type: "daggerheart_attrs", title: "Atributos DH", color: "#444444", colorTransparent: false, innerColor: "#444444", innerColorTransparent: false, attrs: [{name:"AGI",val:"0"}, {name:"FOR",val:"0"}, {name:"REF",val:"0"}, {name:"INS",val:"0"}, {name:"PRE",val:"0"}, {name:"CON",val:"0"}] }); save(); render(); };
+    let btnDHA = document.createElement("button"); btnDHA.textContent = "+ Armadura DH"; btnDHA.onclick = () => { col.blocks.push({ type: "dh_armor", name: "", thresholds: "", baseArmor: 0, armorCurrent: 0, evasion: "", notes: "", color: "#444444", colorTransparent: false, innerColor: "#444444", innerColorTransparent: false }); save(); render(); };
+    let btnOP = document.createElement("button"); btnOP.textContent = "+ Atributos OP"; btnOP.onclick = () => { col.blocks.push({ type: "op_attrs", title: "Atributos OP", color: "#444444", colorTransparent: false, innerColor: "#444444", innerColorTransparent: false, attrs: [{name:"AGI",val:"0"}, {name:"FOR",val:"0"}, {name:"INT",val:"0"}, {name:"PRE",val:"0"}, {name:"VIG",val:"0"}] }); save(); render(); };
+    let btnTit = document.createElement("button"); btnTit.textContent = "+ Título"; btnTit.onclick = () => { col.blocks.push({ type: "title", content: "", color: "#ffffff", colorTransparent: false }); save(); render(); };
+    addBar.append(btnNote, btnCount, btnDH, btnDHA, btnOP, btnTit); c.appendChild(addBar); cols.appendChild(c);
+  });
+  area.appendChild(cols);
+}
+
+render();
+</script>
+</body>
+</html>
